@@ -1,0 +1,7 @@
+Keyboard36
+
+Sources/Core/Model.swift, Sources/Core/Predictor.swift and Sources/Eval/main.swift port and follow
+makes-sense (https://github.com/narasim-teja/makes-sense), Copyright 2026 narasim-teja,
+Apache License 2.0.
+
+The model weights and word lists are not part of this repository: fetch-models.sh downloads them.
