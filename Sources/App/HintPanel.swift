@@ -37,13 +37,32 @@ final class HintPanel {
         if let ghost = hints.ghost {
             add("⇥", ghost.hasPrefix(" ") ? "␣" + ghost.dropFirst() : ghost, .controlAccentColor)
         }
-        for (i, word) in hints.words.enumerated() { add("⌥\(i + 1)", word, .labelColor) }
+        for (i, word) in hints.words.enumerated() {
+            add(i == 0 && hints.ghost == nil && hints.tab != nil ? "⇥ ⌥1" : "⌥\(i + 1)", word, .labelColor)
+        }
+        if let phrase = hints.phrase { add("hold ⇥", phrase, .labelColor) }
         return out
     }
 
     func show(_ hints: Hints, at caret: NSRect?) {
         guard !hints.isEmpty else { return hide() }
-        label.attributedStringValue = Self.text(hints)
+        show(Self.text(hints), at: caret)
+    }
+
+    /// The choices Tab is going through, the one in place in bold.
+    func show(_ cycle: TabCycle, at caret: NSRect?) {
+        let out = NSMutableAttributedString(string: "⇥ ", attributes: [
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.tertiaryLabelColor])
+        for (i, word) in cycle.labels.enumerated() {
+            out.append(NSAttributedString(string: word + (i < cycle.lines.count - 1 ? "    " : ""), attributes: [
+                .font: i == cycle.index ? NSFont.boldSystemFont(ofSize: 13) : NSFont.systemFont(ofSize: 13),
+                .foregroundColor: i == cycle.index ? NSColor.controlAccentColor : .labelColor]))
+        }
+        show(out, at: caret)
+    }
+
+    private func show(_ text: NSAttributedString, at caret: NSRect?) {
+        label.attributedStringValue = text
         label.sizeToFit()
         let size = NSSize(width: label.frame.width + 20, height: label.frame.height + 10)
         label.setFrameOrigin(NSPoint(x: 10, y: 5))

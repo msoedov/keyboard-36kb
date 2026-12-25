@@ -26,13 +26,15 @@ final class Predictor {
     private let rules: Rules
     private let words: [String]      // sorted
     private let known: Set<String>
+    private let extra: [(low: String, word: String)]  // most used first
     private var state: Model.State
 
-    init(model: Model, rules: Rules, words: [String]) {
+    init(model: Model, rules: Rules, words: [String], extra: [String] = []) {
         self.model = model
         self.rules = rules
         self.words = words.sorted()
-        known = Set(words)
+        self.extra = extra.map { ($0.lowercased(), $0) }
+        known = Set(words).union(self.extra.map(\.low))  // the extra dictionary's words are not typos
         state = model.start()
     }
 
@@ -184,6 +186,23 @@ final class Predictor {
     /// The likeliest whole words here, for picking by hand: the word in progress, or the next one.
     /// Not part of the keyboard's rules: a beam search over the same model, kept to listed words.
     func wordChoices(_ context: String, count: Int = 3) -> [String] {
+        let model = modelChoices(context, count: count)
+        let typed = Self.wordInProgress(context)
+        let low = typed.lowercased()
+        guard low.count >= 3 else { return model }
+        let found = extra.lazy.filter { $0.low.hasPrefix(low) && $0.low != low }.prefix(2).map { entry in
+            if entry.word.dropFirst().contains(where: \.isUppercase) { return entry.word }  // LLMSpec keeps its own
+            if typed.count > 1, typed == typed.uppercased() { return entry.word.uppercased() }
+            if typed.first!.isUppercase { return entry.word.prefix(1).uppercased() + entry.word.dropFirst() }
+            return entry.word
+        }
+        // the model's best stays first; the extra words come before its weaker guesses
+        var seen: Set<String> = []
+        return Array((model.prefix(1) + found + model.dropFirst()).filter { seen.insert($0.lowercased()).inserted }
+            .prefix(count))
+    }
+
+    private func modelChoices(_ context: String, count: Int) -> [String] {
         let typed = Self.wordInProgress(context)
         let low = typed.lowercased()
         // mid-token (after a digit or a mark) there is no word to offer

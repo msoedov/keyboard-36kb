@@ -18,6 +18,8 @@ final class TypingMonitor {
     private var hints = Hints()
     private var pendingFix: (word: String, fixed: String)?
     private var generation = 0
+    private var cycle: TabCycle?  // set while repeated Tab goes through the choices
+    private var tookTab = false   // the Tab now down was ours, so its repeats are too
 
     func start() -> Bool {
         if tap != nil { return true }
@@ -62,6 +64,19 @@ final class TypingMonitor {
             return false
         }
         let option = flags.contains(.maskAlternate)
+        if code == kVK_Tab, event.getIntegerValueField(.keyboardEventAutorepeat) != 0, tookTab {
+            holdTab()
+            return true
+        }
+        if code == kVK_Tab { tookTab = false }
+        if code == kVK_Tab, !option, !flags.contains(.maskShift), var next = cycle, line == Self.kept(next.current) {
+            apply(next.advance(), rethink: false)
+            cycle = next
+            panel.show(next, at: FocusedField.caretRect())
+            tookTab = true
+            return true
+        }
+        cycle = nil
         let current = panel.isVisible && hints.context == line
 
         if code == kVK_Tab, !flags.contains(.maskShift) {
@@ -70,8 +85,14 @@ final class TypingMonitor {
                 apply(edit)
                 return true
             }
-            if !option, current, let ghost = hints.ghost {
-                apply(TextEdit(delete: 0, insert: ghost))
+            if !option, current, let edit = hints.tab {
+                let next = TabCycle(hints)
+                apply(edit, rethink: next == nil)
+                if let next {
+                    cycle = next
+                    panel.show(next, at: FocusedField.caretRect())
+                }
+                tookTab = true
                 return true
             }
             moved()
@@ -115,6 +136,13 @@ final class TypingMonitor {
         return false
     }
 
+    /// Tab held down: the one word just put in becomes two.
+    private func holdTab() {
+        guard let held = cycle, let phrase = held.phrase, line == Self.kept(held.current) else { return }
+        cycle = nil  // once per press
+        apply(TextEdit(from: held.current, to: phrase))
+    }
+
     private func dismiss() {
         generation += 1
         hints = Hints()
@@ -124,6 +152,7 @@ final class TypingMonitor {
     private func reset(blind: Bool) {
         line = ""
         pendingFix = nil
+        cycle = nil
         self.blind = blind
         dismiss()
     }
@@ -169,7 +198,10 @@ final class TypingMonitor {
         return TextEdit.fix(pendingFix.word, fixed: pendingFix.fixed, context: line)
     }
 
-    private func apply(_ edit: TextEdit) {
+    private static func kept(_ text: String) -> String { String(text.suffix(200)) }
+
+    /// `rethink` is false while Tab cycles: the choices on show must not change under it.
+    private func apply(_ edit: TextEdit, rethink: Bool = true) {
         let source = CGEventSource(stateID: .privateState)
         func post(_ code: Int, _ text: [UniChar]?) {
             for down in [true, false] {
@@ -187,7 +219,7 @@ final class TypingMonitor {
             post(0, Array(units[start..<min(start + 20, units.count)]))
         }
         line.removeLast(min(edit.delete, line.count))
-        line = String((line + edit.insert).suffix(200))
-        changed()
+        line = Self.kept(line + edit.insert)
+        if rethink { changed() } else { generation += 1 }
     }
 }

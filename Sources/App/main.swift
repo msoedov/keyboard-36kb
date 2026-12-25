@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add("Allow Accessibility to get hints in all apps…", #selector(openSettings))
         }
         add("Fix typos automatically", #selector(toggleAutoFix), on: monitor.autoFix)
+        add("Extra dictionary (tech, slang)", #selector(toggleExtra), on: Engine.shared.useExtraDictionary)
         menu.addItem(.separator())
         add("Larger model (3.55M, better hints)", #selector(useLarge), on: Engine.shared.useLargeModel)
         add("Keyboard model (36 KB)", #selector(useSmall), on: !Engine.shared.useLargeModel)
@@ -56,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleEnabled() { monitor.enabled.toggle() }
     @objc private func toggleAutoFix() { monitor.autoFix.toggle() }
+    @objc private func toggleExtra() { Engine.shared.useExtraDictionary.toggle() }
     @objc private func useLarge() { Engine.shared.useLargeModel = true }
     @objc private func useSmall() { Engine.shared.useLargeModel = false }
     @objc private func openPlayground() { playground.show() }
